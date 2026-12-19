@@ -4,3 +4,8 @@ __pycache__/
 knowledge/chroma_db/
 data/*
 !data/.gitkeep
+
+.idea/
+.chroma/
+data/
+lakehouse_delta/
