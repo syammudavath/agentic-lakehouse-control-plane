@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+.env
+knowledge/chroma_db/
+data/*
+!data/.gitkeep

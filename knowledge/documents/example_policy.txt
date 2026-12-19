@@ -1,0 +1,1 @@
+Example internal policy for testing only: Staff may request leave through the HR portal. This sample is not an actual company policy.
