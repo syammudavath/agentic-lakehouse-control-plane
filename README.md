@@ -1,64 +1,44 @@
-# Local skills-based Agentic AI (Ollama)
+﻿# Agentic Lakehouse & Real-Time Pipeline Control Plane
 
-One main agent, discoverable `SKILL.md` instructions, and deterministic tools. No separate specialist agents.
+**Architected & Built by Shyamsundar Mudavath** | *Senior Data Engineer | AI Engineer*
 
-## Requirements
-- Python 3.10+
-- Ollama installed and running, with a model supporting JSON responses (`ollama pull llama3.1`)
+A 100% local, zero-cloud-cost **Agentic DataOps & Lakehouse Control Plane** combining deterministic SQL/schema guardrails (**DuckDB** & **Delta Lake**), local LLM root-cause diagnosis (**Ollama `qwen2.5`**), vector runbook memory (**ChromaDB**), and a human-in-the-loop operations console (**Streamlit**).
 
-## Setup
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env  # Windows: copy .env.example .env
-ollama serve            # if Ollama is not already running
-ollama pull llama3.1
-python main.py
-```
-Set environment variables (or edit `.env`; `main.py` loads it without an extra dependency). Use `/skills` to list skills and `/quit` to exit.
+## System Architecture
 
-## Supported operations
-- `Profile the file sales.csv` reads `data/sales.csv` or a supplied path **inside** `DATA_DIR`.
-- `Show tables in my SQLite database` uses the database specified by `SQLITE_DB` (must be inside `DATA_DIR`).
-- `Run SQL SELECT count(*) FROM orders` executes read-only SQLite queries.
-- `Ingest document policy.txt` indexes `.txt`/`.md` documents inside `knowledge/documents` into ChromaDB.
-- `What does the policy say about leave?` searches indexed documents and answers with citations.
-- `Generate dimensional model recommendations for sales.csv` profiles the file and provides grounded design recommendations, not invented DDL.
-
-The model chooses a skill and a tool from a fixed allowlist; it **cannot** execute arbitrary Python, arbitrary shell commands, web requests, or write SQL. No autonomous SQL generation/execution: the user must supply a SELECT statement. SQL is limited to one SELECT/WITH query, enforced using SQLite `query_only` and a read-only connection. The RAG answer includes retrieved source identifiers; it cannot guarantee that every claim is true. Validation rejects fabricated citation identifiers and unsupported tool selection, but is not a formal factual proof.
-
-## Files
-- `instructions/`: global safety and hallucination rules
-- `skills/*/SKILL.md`: discoverable skills
-- `core/`: agent, registry, LLM client, tool dispatch, validators
-- `tools/`: safe file profiling, SQLite query, Chroma retrieval
-- `tests/`: offline tests
-
-## Environment
-`OLLAMA_URL`, `OLLAMA_MODEL`, `DATA_DIR`, `CHROMA_DIR`, `SQLITE_DB` (optional). For security, keep Ollama on localhost. Do not expose this demo directly as a public service.
-
-## Tests
-```bash
-pytest -q
+```mermaid
+flowchart TB
+    S1["simulate_stream.py"] --> W1["watchdog_agent.py"] --> W2{"DuckDB Gatekeeper"}
+    W2 -- "Healthy" --> P_TBL[("data/processed/")]
+    W2 -- "Anomaly" --> Q1[("data/quarantine/")]
+    S2["databricks_sync.py (5 Pipelines)"] --> Q1 & UI["Streamlit Control Plane (dashboard.py)"]
+    Q1 --> AI1["Ollama LLM (qwen2.5)"] <--> RAG[("ChromaDB RAG")]
+    AI1 --> UI
+    UI -- "Auto-Heal / Retry" --> P_TBL
+    S3["Raw CSV/Parquet"] --> M1["Agent 1: Profiler"] --> B_TBL[("Bronze Delta")]
+    B_TBL --> M2["Agent 2: Silver Curator"] --> S_TBL[("Silver Delta")]
+    S_TBL --> M3["Agent 3: Gold Architect"] --> G_TBL[("Gold Delta KPI")]
+    P_TBL & B_TBL & S_TBL & G_TBL --> UI
 ```
 
-## Limitations
-- One tool call per turn; no multi-step planning loop.
-- No web search or Python code execution by design.
-- ChromaDB embeddings use its default embedding function, which may download a model on first use; initial indexing may require internet access.
-- The SQL query validator is intentionally conservative; complex SQL may be rejected.
+## Core Modules
+- **`dashboard.py`** — Control Plane UI with live pipeline topology, stagger alerts, remediation, and DuckDB SQL editor
+- **`watchdog_agent.py`** — Real-time file watcher with DuckDB schema/SLA guardrails and signature-cached Ollama triage
+- **`medallion_agents.py`** — 3-Agent Delta Lake orchestrator (`Bronze -> Silver -> Gold`) with self-healing SQL
+- **`databricks_sync.py`** — Databricks Jobs API & 5-pipeline workspace telemetry sync
+- **`main.py`** — Skill-routed CLI copilot with read-only DuckDB tools (`tools/duckdb_tools.py`) and ChromaDB memory
 
----
+## Sample Gold Delta Output (`orders_summary`)
+| region | status | order_count | total_revenue | avg_order_value |
+| :--- | :--- | :---: | :---: | :---: |
+| DELHI | COMPLETED | 1 | 499.0 | 499.0 |
+| HYDERABAD | COMPLETED | 1 | 300.0 | 300.0 |
+| BANGALORE | COMPLETED | 1 | 250.5 | 250.5 |
 
-## Live Control Plane & Telemetry Screenshots
+* Lineage & SQL Manifest: [`samples/orders_medallion_manifest.json`](samples/orders_medallion_manifest.json)
+* AI Diagnosis JSON: [`samples/sample_ai_diagnosis.json`](samples/sample_ai_diagnosis.json)
 
-### 1. Executive Control Plane & Live End-to-End Pipeline Topology
+## Live Control Plane Screenshots
 ![Executive Control Plane](assets/dashboard_overview.png)
-
-### 2. Real-Time Pipeline Stagger Detection & Databricks Workflows Matrix
 ![Stagger Detection & Workflows Matrix](assets/stagger_matrix.png)
-
-### 3. Historical Run Telemetry & Termination Audit Log
 ![Historical Run Log](assets/historical_logs.png)
