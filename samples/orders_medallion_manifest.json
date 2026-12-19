@@ -1,0 +1,125 @@
+{
+  "architect": "Shyamsundar Mudavath | Senior Data Engineer | AI Engineer",
+  "generated_at": "2026-12-18T20:51:00.323893+00:00",
+  "entity": "orders",
+  "paths": {
+    "bronze": "C:\\Users\\ShyamsundarMudavath\\Downloads\\Download Complete Agentic AI Source Code (ZIP)\\ollama-skills-agent\\lakehouse_delta\\bronze\\orders",
+    "silver": "C:\\Users\\ShyamsundarMudavath\\Downloads\\Download Complete Agentic AI Source Code (ZIP)\\ollama-skills-agent\\lakehouse_delta\\silver\\orders",
+    "gold": "C:\\Users\\ShyamsundarMudavath\\Downloads\\Download Complete Agentic AI Source Code (ZIP)\\ollama-skills-agent\\lakehouse_delta\\gold\\orders_summary"
+  },
+  "bronze": {
+    "row_count": 6,
+    "delta_version": 5,
+    "columns": [
+      {
+        "name": "order_id",
+        "raw_type": "BIGINT",
+        "null_count": 1,
+        "distinct_count": 4
+      },
+      {
+        "name": "customer_id",
+        "raw_type": "VARCHAR",
+        "null_count": 0,
+        "distinct_count": 4
+      },
+      {
+        "name": "region",
+        "raw_type": "VARCHAR",
+        "null_count": 0,
+        "distinct_count": 5
+      },
+      {
+        "name": "amount",
+        "raw_type": "VARCHAR",
+        "null_count": 0,
+        "distinct_count": 5
+      },
+      {
+        "name": "status",
+        "raw_type": "VARCHAR",
+        "null_count": 0,
+        "distinct_count": 2
+      },
+      {
+        "name": "order_date",
+        "raw_type": "DATE",
+        "null_count": 0,
+        "distinct_count": 3
+      }
+    ],
+    "sample_rows": [
+      {
+        "order_id": 1001,
+        "customer_id": "C01",
+        "region": " bangalore ",
+        "amount": "250.50",
+        "status": "COMPLETED",
+        "order_date": "2026-12-01T00:00:00.000Z"
+      },
+      {
+        "order_id": 1001,
+        "customer_id": "C01",
+        "region": " bangalore ",
+        "amount": "250.50",
+        "status": "COMPLETED",
+        "order_date": "2026-12-01T00:00:00.000Z"
+      },
+      {
+        "order_id": 1002,
+        "customer_id": "C02",
+        "region": "MUMBAI",
+        "amount": "bad_price",
+        "status": "COMPLETED",
+        "order_date": "2026-12-02T00:00:00.000Z"
+      }
+    ]
+  },
+  "silver": {
+    "silver_sql": "SELECT TRY_CAST(TRIM(CAST(order_id AS VARCHAR)) AS BIGINT) AS order_id, TRIM(CAST(customer_id AS VARCHAR)) AS customer_id, UPPER(TRIM(region)) AS region, TRY_CAST(TRIM(CAST(amount AS VARCHAR)) AS DOUBLE) AS amount, UPPER(TRIM(status)) AS status, TRY_CAST(TRIM(CAST(order_date AS VARCHAR)) AS DATE) AS order_date, _ingested_at, _source_file FROM bronze_table QUALIFY ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY _ingested_at DESC) = 1",
+    "rules_applied": [
+      "deduplicate_by_order_id",
+      "normalize_region_to_uppercase",
+      "cast_amount_to_double"
+    ],
+    "row_count": 5,
+    "rows_removed": 1,
+    "delta_version": 1
+  },
+  "gold": {
+    "description": "Clean business KPIs/aggregations from silver_table, including total revenue, completed order count, and average order value grouped by region and status, excluding timestamps and source file information.",
+    "gold_sql": "SELECT region, status, COUNT(*) AS order_count, SUM(amount) AS total_revenue, AVG(amount) AS avg_order_value FROM silver_table WHERE status = 'COMPLETED' GROUP BY region, status",
+    "row_count": 4,
+    "delta_version": 0,
+    "preview": [
+      {
+        "region": "DELHI",
+        "status": "COMPLETED",
+        "order_count": 1,
+        "total_revenue": 499.0,
+        "avg_order_value": 499.0
+      },
+      {
+        "region": "MUMBAI",
+        "status": "COMPLETED",
+        "order_count": 1,
+        "total_revenue": null,
+        "avg_order_value": null
+      },
+      {
+        "region": "HYDERABAD",
+        "status": "COMPLETED",
+        "order_count": 1,
+        "total_revenue": 300.0,
+        "avg_order_value": 300.0
+      },
+      {
+        "region": "BANGALORE",
+        "status": "COMPLETED",
+        "order_count": 1,
+        "total_revenue": 250.5,
+        "avg_order_value": 250.5
+      }
+    ]
+  }
+}

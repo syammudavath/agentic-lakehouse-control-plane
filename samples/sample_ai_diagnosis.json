@@ -1,0 +1,7 @@
+{
+  "timestamp": "2026-12-18T19:39:22.698923",
+  "file": "batch_1000_oom_fail_193921.parquet",
+  "signature": "agg_clickstream:EXECUTOR_OUT_OF_MEMORY",
+  "issue": "Anomalies in batch_1000_oom_fail_193921.parquet: [(203, 'agg_clickstream', 'EXECUTOR_OUT_OF_MEMORY', 1420)]",
+  "ai_diagnosis": "[CACHED] The root cause of the issue is likely due to the batch_51_oom_fail_180133.parquet file having more than 4GB of uncompressed Float values, which exceeds the executor memory limit. The remediation action is to either increase the executor memory limit or split the file load into multiple calls using LIMIT clauses in the SELECT statement. Additionally, setting spark.executor.memoryOverhead can also help in resolving the issue if the executor's memory exceeds Kubernetes' memory limits.\n\nSources:\n- https://stackoverflow.com/questions/34114571/parquet-runs-out-of-memory-on-reading\n- https://github.com/duckdb/duckdb/issues/3969\n- https://stackoverflow.com/questions/77121410/solving-oom-issue-for-a-spark-job"
+}

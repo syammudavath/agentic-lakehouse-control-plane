@@ -49,3 +49,16 @@ pytest -q
 - No web search or Python code execution by design.
 - ChromaDB embeddings use its default embedding function, which may download a model on first use; initial indexing may require internet access.
 - The SQL query validator is intentionally conservative; complex SQL may be rejected.
+
+---
+
+## Live Control Plane & Telemetry Screenshots
+
+### 1. Executive Control Plane & Live End-to-End Pipeline Topology
+![Executive Control Plane](assets/dashboard_overview.png)
+
+### 2. Real-Time Pipeline Stagger Detection & Databricks Workflows Matrix
+![Stagger Detection & Workflows Matrix](assets/stagger_matrix.png)
+
+### 3. Historical Run Telemetry & Termination Audit Log
+![Historical Run Log](assets/historical_logs.png)

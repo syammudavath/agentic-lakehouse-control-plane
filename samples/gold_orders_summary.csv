@@ -1,0 +1,5 @@
+region,status,order_count,total_revenue,avg_order_value
+DELHI,COMPLETED,1,499.0,499.0
+MUMBAI,COMPLETED,1,,
+HYDERABAD,COMPLETED,1,300.0,300.0
+BANGALORE,COMPLETED,1,250.5,250.5
