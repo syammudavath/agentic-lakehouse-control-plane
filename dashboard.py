@@ -10,6 +10,7 @@ import streamlit as st
 from deltalake import DeltaTable
 
 from databricks_sync import sync_databricks_workspace
+from governance_agent import run_governance_audit
 from medallion_agents import build_medallion_pipeline
 
 st.set_page_config(
@@ -148,9 +149,10 @@ PROCESSED_DIR = DATA_DIR / "processed"
 QUARANTINE_DIR = DATA_DIR / "quarantine"
 HEALED_DIR = DATA_DIR / "healed"
 LAKEHOUSE_DIR = ROOT / "lakehouse_delta"
+SAMPLES_DIR = ROOT / "samples"
 DBX_RUNS_PQ = DATA_DIR / "databricks_runs.parquet"
 
-for d in (RAW_DIR, INCOMING_DIR, PROCESSED_DIR, QUARANTINE_DIR, HEALED_DIR, LAKEHOUSE_DIR):
+for d in (RAW_DIR, INCOMING_DIR, PROCESSED_DIR, QUARANTINE_DIR, HEALED_DIR, LAKEHOUSE_DIR, SAMPLES_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 _FORBIDDEN_SQL = re.compile(
@@ -319,7 +321,7 @@ with st.sidebar:
         "- **Lakehouse:** Delta Lake (`deltalake`)\n"
         "- **Query Engine:** DuckDB OLAP\n"
         "- **Local LLM:** Ollama (`qwen2.5`)\n"
-        "- **Vector Memory:** ChromaDB RAG\n"
+        "- **Governance:** Unity Catalog DDL\n"
         "- **Control Plane:** Streamlit"
     )
 
@@ -329,7 +331,7 @@ st.markdown(
     <div class="hero-banner">
         <div class="owner-badge">SHYAMSUNDAR MUDAVATH &bull; SENIOR DATA ENGINEER | AI ENGINEER</div>
         <h1 class="hero-title">Agentic Lakehouse &amp; Real-Time Pipeline Control Plane</h1>
-        <p class="hero-sub">Unified Databricks &amp;  lakehouse monitoring, stagger/SLA telemetry, human-in-the-loop quarantine remediation, and 3-agent Delta Lake medallion orchestration.</p>
+        <p class="hero-sub">Unified Databricks &amp; local lakehouse monitoring, stagger/SLA telemetry, human-in-the-loop quarantine remediation, 3-agent Delta medallion orchestration, and DPDP/Unity Catalog PII governance.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -359,7 +361,7 @@ with k1:
         f"""<div class="kpi-card">
             <div class="kpi-label">Monitored Pipelines</div>
             <div class="kpi-value">{len(latest_dbx_df)}</div>
-            <div class="kpi-delta-ok">Databricks +  Lakehouse</div>
+            <div class="kpi-delta-ok">Databricks + Local Lakehouse</div>
         </div>""",
         unsafe_allow_html=True,
     )
@@ -469,10 +471,11 @@ if staggered_items:
 st.divider()
 
 # --- Operational Tabs ---
-tab_dbx, tab_triage, tab_medallion, tab_explorer, tab_sql = st.tabs([
+tab_dbx, tab_triage, tab_medallion, tab_gov, tab_explorer, tab_sql = st.tabs([
     ":material/monitoring: Databricks Pipelines Monitor",
     ":material/warning: Incident Triage & Remediation",
     ":material/precision_manufacturing: 3-Agent Delta Medallion Builder",
+    ":material/shield_lock: PII Governance & Unity Catalog",
     ":material/table_chart: Lakehouse Table Explorer",
     ":material/terminal: Interactive DuckDB SQL",
 ])
@@ -568,11 +571,11 @@ with tab_medallion:
     st.markdown("#### Autonomous Bronze → Silver → Gold Delta Lake Generator")
     st.caption("Upload a raw CSV/Parquet file or execute against the sample `orders_raw.csv` dataset.")
 
-    uploaded = st.file_uploader("Upload Raw Source File (CSV or Parquet)", type=["csv", "parquet"])
+    uploaded = st.file_uploader("Upload Raw Source File (CSV or Parquet)", type=["csv", "parquet"], key="medallion_upload")
     c_m1, c_m2 = st.columns(2)
     with c_m1:
         entity_name = st.text_input("Entity / Table Name", value="orders")
-        model_choice = st.selectbox("Local Ollama Reasoning Model", ["qwen2.5:3b", "qwen2.5:7b"], index=0)
+        model_choice = st.selectbox("Local Ollama Reasoning Model", ["qwen2.5:3b", "qwen2.5:7b"], index=0, key="med_model")
     with c_m2:
         business_rules = st.text_area(
             "Silver Layer Data Quality & Cleansing Rules",
@@ -626,6 +629,67 @@ with tab_medallion:
             except Exception as exc:
                 status_box.update(label="Pipeline Execution Failed", state="error")
                 st.error(f"Medallion pipeline error: {exc}", icon=":material/error:")
+
+with tab_gov:
+    st.markdown("#### Automated PII Discovery & Unity Catalog Column Masking Agent")
+    st.caption("Scans datasets for India DPDP / GDPR PII (Aadhaar, PAN, Email, Mobile, Credit Card), generates Databricks Unity Catalog masking DDL, and previews masked records via DuckDB.")
+
+    gov_upload = st.file_uploader("Upload CSV or Parquet to Scan (or leave empty for sample customer PII dataset)", type=["csv", "parquet"], key="gov_upload")
+    g1, g2, g3, g4 = st.columns(4)
+    with g1:
+        uc_catalog = st.text_input("Unity Catalog", value="prod_lakehouse")
+    with g2:
+        uc_schema = st.text_input("Schema", value="silver")
+    with g3:
+        uc_table = st.text_input("Target Table", value="customers")
+    with g4:
+        gov_model = st.selectbox("Ollama Model", ["qwen2.5:3b", "qwen2.5:7b"], index=0, key="gov_model")
+
+    if st.button("Scan PII & Generate Unity Catalog DDL", icon=":material/security:", type="primary"):
+        if gov_upload is not None:
+            gov_target = RAW_DIR / gov_upload.name
+            gov_target.write_bytes(gov_upload.getvalue())
+        else:
+            gov_target = RAW_DIR / "customers_pii_sample.csv"
+            if not gov_target.exists():
+                gov_target.write_text(
+                    "customer_id,full_name,email,mobile_no,pan_number,aadhaar_no,city,account_tier\n"
+                    "CUST1001,Aarav Sharma,aarav.sharma@example.com,+91-9876543210,ABCDE1234F,4321-8765-9012,Bengaluru,PLATINUM\n"
+                    "CUST1002,Priya Nair,priya.nair@corp.in,9123456789,PQRSX9876K,9876-5432-1098,Mumbai,GOLD\n"
+                    "CUST1003,Rohan Verma,rohan.v@domain.org,+91-9988776655,LMNOP4567Z,5566-7788-9900,Hyderabad,SILVER\n",
+                    encoding="utf-8",
+                )
+
+        with st.spinner("Scanning columns for PII & synthesizing Unity Catalog masking policies..."):
+            audit = run_governance_audit(
+                target_path=gov_target,
+                catalog=uc_catalog.strip() or "prod_lakehouse",
+                schema=uc_schema.strip() or "silver",
+                table_name=uc_table.strip() or "customers",
+                model=gov_model,
+            )
+            (SAMPLES_DIR / "unity_catalog_masking.sql").write_text(audit["unity_catalog_ddl"], encoding="utf-8")
+            (SAMPLES_DIR / "pii_governance_audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+
+            st.info(f"**AI Compliance Assessment:** {audit['ai_compliance_summary']}", icon=":material/verified_user:")
+
+            c_g1, c_g2 = st.columns([1.1, 1])
+            with c_g1:
+                st.markdown("**Detected PII & Sensitivity Classifications**")
+                st.dataframe(pd.DataFrame(audit["column_classifications"]), use_container_width=True, hide_index=True)
+                st.markdown("**Live Masked Analyst Preview (DuckDB)**")
+                st.dataframe(pd.DataFrame(audit["masked_preview"]), use_container_width=True, hide_index=True)
+            with c_g2:
+                st.markdown("**Generated Databricks Unity Catalog Masking DDL**")
+                st.code(audit["unity_catalog_ddl"], language="sql")
+                st.download_button(
+                    "Download Unity Catalog Masking Script (.sql)",
+                    data=audit["unity_catalog_ddl"],
+                    file_name=f"mask_{uc_table.strip() or 'customers'}.sql",
+                    mime="text/plain",
+                    icon=":material/download:",
+                    use_container_width=True,
+                )
 
 with tab_explorer:
     l1, l2, l3, l4 = st.tabs([
