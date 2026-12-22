@@ -11,6 +11,8 @@ from deltalake import DeltaTable
 
 from databricks_sync import sync_databricks_workspace
 from governance_agent import run_governance_audit
+from live_spark_stagger_test import run_local_stage_benchmark
+from stage_skew_analyzer import analyze_stages_with_duckdb, generate_sample_stage_tasks
 from medallion_agents import build_medallion_pipeline
 
 st.set_page_config(
@@ -471,11 +473,12 @@ if staggered_items:
 st.divider()
 
 # --- Operational Tabs ---
-tab_dbx, tab_triage, tab_medallion, tab_gov, tab_explorer, tab_sql = st.tabs([
+tab_dbx, tab_triage, tab_medallion, tab_gov, tab_skew, tab_explorer, tab_sql = st.tabs([
     ":material/monitoring: Databricks Pipelines Monitor",
     ":material/warning: Incident Triage & Remediation",
     ":material/precision_manufacturing: 3-Agent Delta Medallion Builder",
     ":material/shield_lock: PII Governance & Unity Catalog",
+    ":material/speed: Stage Skew & Salting",
     ":material/table_chart: Lakehouse Table Explorer",
     ":material/terminal: Interactive DuckDB SQL",
 ])
@@ -690,6 +693,20 @@ with tab_gov:
                     icon=":material/download:",
                     use_container_width=True,
                 )
+
+with tab_skew:
+    st.markdown("#### Spark Stage Staggering, Data Skew & Key-Salting Diagnostics")
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("Analyze Multi-Stage Telemetry", icon=":material/analytics:", type="primary", use_container_width=True):
+            pq = DATA_DIR / "spark_stage_tasks.parquet"
+            generate_sample_stage_tasks(pq)
+            st.dataframe(analyze_stages_with_duckdb(pq), use_container_width=True, hide_index=True)
+    with c2:
+        if st.button("Run Live Key-Salting Benchmark", icon=":material/bolt:", use_container_width=True):
+            bdf = pd.concat([run_local_stage_benchmark(False), run_local_stage_benchmark(True)], ignore_index=True)
+            st.bar_chart(bdf.pivot(index="task_partition_id", columns="mode", values="duration_sec"))
+            st.dataframe(bdf, use_container_width=True, hide_index=True)
 
 with tab_explorer:
     l1, l2, l3, l4 = st.tabs([
