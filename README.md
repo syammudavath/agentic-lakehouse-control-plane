@@ -28,6 +28,9 @@ flowchart TB
 - **`databricks_sync.py`** — Databricks Jobs API & 5-pipeline workspace telemetry sync
 - **`main.py`** — Skill-routed CLI copilot with read-only DuckDB tools (`tools/duckdb_tools.py`) and ChromaDB memory
 
+- **stage_skew_analyzer.py** — Spark stage straggler, data skew (MAX/MEDIAN), shuffle spill, and GC pause analyzer with guardrailed AI tuning
+- **governance_agent.py** — Automated India DPDP / GDPR PII scanner and Databricks Unity Catalog column-masking DDL generator
+
 ## Sample Gold Delta Output (`orders_summary`)
 | region | status | order_count | total_revenue | avg_order_value |
 | :--- | :--- | :---: | :---: | :---: |
@@ -42,3 +45,4 @@ flowchart TB
 ![Executive Control Plane](assets/dashboard_overview.png)
 ![Stagger Detection & Workflows Matrix](assets/stagger_matrix.png)
 ![Historical Run Log](assets/historical_logs.png)
+
