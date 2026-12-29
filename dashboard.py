@@ -14,6 +14,7 @@ from governance_agent import run_governance_audit
 from live_spark_stagger_test import run_local_stage_benchmark
 from stage_skew_analyzer import analyze_stages_with_duckdb, generate_sample_stage_tasks
 from medallion_agents import build_medallion_pipeline
+from self_learning_memory import LakehouseSelfLearningMemory
 
 st.set_page_config(
     page_title="Shyamsundar Mudavath | Agentic Lakehouse Control Plane",
@@ -153,6 +154,7 @@ HEALED_DIR = DATA_DIR / "healed"
 LAKEHOUSE_DIR = ROOT / "lakehouse_delta"
 SAMPLES_DIR = ROOT / "samples"
 DBX_RUNS_PQ = DATA_DIR / "databricks_runs.parquet"
+MEMORY = LakehouseSelfLearningMemory(ROOT, auto_heal_threshold=3)
 
 for d in (RAW_DIR, INCOMING_DIR, PROCESSED_DIR, QUARANTINE_DIR, HEALED_DIR, LAKEHOUSE_DIR, SAMPLES_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -240,7 +242,14 @@ def heal_schema_drift(parquet_path: Path, report_path: Path) -> str:
     shutil.move(str(parquet_path), str(HEALED_DIR / parquet_path.name))
     if report_path.exists():
         report_path.unlink()
-    return f"Approved by Shyamsundar Mudavath: Schema healed and promoted to {out_path.name}"
+    learned = MEMORY.record_resolution(
+        signature="SCHEMA_DRIFT:MISSING_CODE",
+        issue=f"Schema drift on {parquet_path.name}",
+        action_taken="AUTO_HEAL_SCHEMA_BACKFILL",
+        engineer_note="Operator approved schema backfill to processed/",
+    )
+    auto_tag = " [PROMOTED TO AUTO-HEAL POLICY]" if learned["auto_heal_eligible"] else f" (Learned {learned['approval_count']}/3)"
+    return f"Approved by Shyamsundar Mudavath: Schema healed -> {out_path.name}{auto_tag}"
 
 def approve_retry(parquet_path: Path, report_path: Path) -> str:
     con = duckdb.connect(":memory:")
@@ -256,7 +265,14 @@ def approve_retry(parquet_path: Path, report_path: Path) -> str:
     shutil.move(str(parquet_path), str(HEALED_DIR / parquet_path.name))
     if report_path.exists():
         report_path.unlink()
-    return f"Approved by Shyamsundar Mudavath: Retried and promoted to {out_path.name}"
+    learned = MEMORY.record_resolution(
+        signature=f"TRANSIENT_FAILURE:{parquet_path.stem.split('_')[0].upper()}",
+        issue=f"Transient job failure on {parquet_path.name}",
+        action_taken="APPROVE_AND_RETRY",
+        engineer_note="Operator approved retry promotion",
+    )
+    auto_tag = " [PROMOTED TO AUTO-RETRY POLICY]" if learned["auto_heal_eligible"] else f" (Learned {learned['approval_count']}/3)"
+    return f"Approved by Shyamsundar Mudavath: Retried -> {out_path.name}{auto_tag}"
 
 def detect_staggered_pipelines(stagger_sec: int, dbx_df: pd.DataFrame) -> list[dict]:
     now = time.time()
@@ -462,14 +478,6 @@ with t5:
         unsafe_allow_html=True,
     )
 
-if staggered_items:
-    st.write("")
-    st.error(
-        f"**Pipeline Staggering Alert ({len(staggered_items)} active):** Latency or execution duration exceeded configured thresholds.",
-        icon=":material/schedule:",
-    )
-    st.dataframe(pd.DataFrame(staggered_items), use_container_width=True, hide_index=True)
-
 st.divider()
 
 # --- Operational Tabs ---
@@ -484,6 +492,9 @@ tab_dbx, tab_triage, tab_medallion, tab_gov, tab_skew, tab_explorer, tab_sql = s
 ])
 
 with tab_dbx:
+    if staggered_items:
+        st.error(f'**Pipeline Staggering Alert ({len(staggered_items)} active):** Latency or execution duration exceeded thresholds.', icon=':material/schedule:')
+        st.dataframe(pd.DataFrame(staggered_items), use_container_width=True, hide_index=True)
     st.markdown("#### Live Databricks Workflows & Lakeflow Pipeline Matrix")
     st.caption("Click **Sync Databricks Pipelines** in the sidebar to simulate or pull fresh workflow runs across all 5 pipelines.")
     if latest_dbx_df.empty:
@@ -498,13 +509,19 @@ with tab_dbx:
             st.dataframe(dbx_df, use_container_width=True, hide_index=True)
 
 with tab_triage:
+    with st.expander("?? Self-Learning Episodic Memory (ChromaDB + Approval Ledger)", expanded=False):
+        mem_df = MEMORY.get_ledger_df()
+        if mem_df.empty:
+            st.caption("No resolutions learned yet. Approve 'Auto-Heal Schema' or 'Approve & Retry' below to train the agent (3 approvals = autonomous policy).")
+        else:
+            st.dataframe(mem_df, use_container_width=True, hide_index=True)
     if not diagnosis_reports:
         st.success(
             "Zero active quarantined incidents. All lakehouse ingestion pipelines are operating normally.",
             icon=":material/check_circle:",
         )
     else:
-        for report_path in diagnosis_reports:
+        for report_path in diagnosis_reports[:25]:
             try:
                 data = json.loads(report_path.read_text(encoding="utf-8"))
             except Exception:

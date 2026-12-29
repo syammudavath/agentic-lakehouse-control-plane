@@ -12,6 +12,7 @@ from pathlib import Path
 import duckdb
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
+from self_learning_memory import LakehouseSelfLearningMemory
 
 from main import MainAgent, _detect_model
 
